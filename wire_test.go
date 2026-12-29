@@ -175,9 +175,11 @@ func TestReplayedToolCallArguments(t *testing.T) {
 
 func TestEmbedChecksTheReply(t *testing.T) {
 	for name, body := range map[string]string{
-		"short":     `{"data":[{"index":0,"embedding":[1]}]}`,
-		"repeated":  `{"data":[{"index":0,"embedding":[1]},{"index":0,"embedding":[2]}]}`,
-		"misplaced": `{"data":[{"index":0,"embedding":[1]},{"index":5,"embedding":[2]}]}`,
+		"short":      `{"data":[{"index":0,"embedding":[1]}]}`,
+		"repeated":   `{"data":[{"index":0,"embedding":[1]},{"index":0,"embedding":[2]}]}`,
+		"misplaced":  `{"data":[{"index":0,"embedding":[1]},{"index":5,"embedding":[2]}]}`,
+		"null twice": `{"data":[{"index":0,"embedding":null},{"index":0,"embedding":[1]},{"index":1,"embedding":[2]}]}`,
+		"empty":      `{"data":[{"index":0,"embedding":[1]},{"index":1,"embedding":[]}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, done := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +208,29 @@ func TestModerateWithoutResult(t *testing.T) {
 	res, err := c.Moderate(context.Background(), "text")
 	if !errors.Is(err, ErrNoModeration) || res != nil {
 		t.Errorf("res = %+v, err = %v", res, err)
+	}
+}
+
+// A result without a verdict is not a verdict of clean.
+func TestModerateNeedsVerdict(t *testing.T) {
+	for body, clean := range map[string]bool{
+		`{"results":[null]}`:              false,
+		`{"results":[{}]}`:                false,
+		`{"results":[{"flagged":null}]}`:  false,
+		`{"results":[{"flagged":false}]}`: true,
+	} {
+		c, done := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, body)
+		})
+		res, err := c.Moderate(context.Background(), "text")
+		done()
+		if clean {
+			if err != nil || res == nil || res.Flagged {
+				t.Errorf("%s: res = %+v, err = %v", body, res, err)
+			}
+		} else if !errors.Is(err, ErrNoModeration) || res != nil {
+			t.Errorf("%s: res = %+v, err = %v", body, res, err)
+		}
 	}
 }
 

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.3] - 2026-12-29
+
+Report `ErrNoModeration` for a moderation result that is null or carries no
+`flagged` field, in place of reading it as clean. Reject an embeddings reply
+with an empty vector or a repeated index whose first vector was null. Keep
+streamed tool calls apart when calls that share an index take turns.
+
 ## [1.3.2] - 2026-12-29
 
 Return a failed response as an error, with its reason, on both the plain and

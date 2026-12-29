@@ -29,12 +29,25 @@ type ModerationResponse struct {
 // Moderate classifies input text and returns its moderation result.
 func (c *Client) Moderate(ctx context.Context, input string) (*ModerationResult, error) {
 	req := map[string]any{"model": DefaultModerationModel, "input": input}
-	var out ModerationResponse
+	// The verdict is read through a pointer: a result that is null or has no
+	// flagged field is a missing verdict, and must not pass for a clean one.
+	var out struct {
+		Results []*struct {
+			Flagged        *bool              `json:"flagged"`
+			Categories     map[string]bool    `json:"categories"`
+			CategoryScores map[string]float64 `json:"category_scores"`
+		} `json:"results"`
+	}
 	if err := c.postJSON(ctx, "/moderations", req, &out); err != nil {
 		return nil, err
 	}
-	if len(out.Results) == 0 {
+	if len(out.Results) == 0 || out.Results[0] == nil || out.Results[0].Flagged == nil {
 		return nil, ErrNoModeration
 	}
-	return &out.Results[0], nil
+	first := out.Results[0]
+	return &ModerationResult{
+		Flagged:        *first.Flagged,
+		Categories:     first.Categories,
+		CategoryScores: first.CategoryScores,
+	}, nil
 }

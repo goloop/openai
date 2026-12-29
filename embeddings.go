@@ -55,16 +55,21 @@ func (c *Client) Embed(ctx context.Context, model string, input ...string) ([][]
 	// One vector per input, each in its place. A short or misnumbered reply
 	// would otherwise leave holes that look like vectors to the caller.
 	out := make([][]float64, len(input))
+	seen := make([]bool, len(input))
 	for _, e := range resp.Data {
-		if e.Index < 0 || e.Index >= len(out) || out[e.Index] != nil {
+		if e.Index < 0 || e.Index >= len(out) || seen[e.Index] {
 			return nil, fmt.Errorf(
 				"openai: embedding index %d does not match %d inputs",
 				e.Index, len(input))
 		}
+		if len(e.Embedding) == 0 {
+			return nil, fmt.Errorf("openai: empty embedding for input %d", e.Index)
+		}
+		seen[e.Index] = true
 		out[e.Index] = e.Embedding
 	}
-	for i, v := range out {
-		if v == nil {
+	for i, ok := range seen {
+		if !ok {
 			return nil, fmt.Errorf("openai: no embedding for input %d", i)
 		}
 	}
