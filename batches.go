@@ -60,13 +60,8 @@ func (c *Client) GetBatch(ctx context.Context, id string) (*Batch, error) {
 
 // ListBatches lists batches, most recent first.
 func (c *Client) ListBatches(ctx context.Context) ([]Batch, error) {
-	var out struct {
-		Data []Batch `json:"data"`
-	}
-	if err := c.getJSON(ctx, "/batches", &out); err != nil {
-		return nil, err
-	}
-	return out.Data, nil
+	return listAll(ctx, c, "/batches?limit=100",
+		func(b Batch) string { return b.ID })
 }
 
 // CancelBatch requests cancellation of a batch in progress.

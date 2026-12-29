@@ -179,8 +179,9 @@ for ev, err := range c.ResponsesStream(ctx, req) {
 
 Виклики інструментів надходять послідовністю `response.output_item.added`
 (`ResponseItem` з іменем і `call_id`), `...arguments.delta` (стрімлений JSON) і
-`...arguments.done` (повні `Arguments`). Подія `response.failed` чи `error` несе
-`Message` і `Code`.
+`...arguments.done` (повні `Arguments`). Подія `error` несе `Message` і `Code`;
+невдала відповідь несе причину в `Response.Error`. Спільні `Generate` і
+`Stream` повертають обидві як `*ai.APIError`.
 
 ## Embeddings
 
@@ -190,6 +191,9 @@ resp, err := c.Embeddings(ctx, &openai.EmbeddingRequest{
 	Model: "text-embedding-3-small", Input: []string{"hello"}, Dimensions: 256,
 })
 ```
+
+`Embed` повертає по одному вектору на кожен вхід, у порядку входів, і
+помилку, якщо у відповіді не рівно це.
 
 ## Зображення
 
@@ -261,6 +265,9 @@ res.Categories
 res.CategoryScores
 ```
 
+Відповідь без результату - це `ErrNoModeration`: текст, який не оцінено,
+не вважається чистим.
+
 ## Моделі
 
 ```go
@@ -291,6 +298,8 @@ out, err := c.FileContent(ctx, b.OutputFileID)
 batches, err := c.ListBatches(ctx)
 b, err = c.CancelBatch(ctx, b.ID)
 ```
+
+`ListBatches` і `Files` проходять усі сторінки списку.
 
 ## Пошук на боці провайдера
 

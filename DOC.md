@@ -184,7 +184,9 @@ for ev, err := range c.ResponsesStream(ctx, req) {
 Tool calls arrive as a sequence of `response.output_item.added` (the
 `ResponseItem` with its name and `call_id`), `...arguments.delta` (streamed JSON)
 and `...arguments.done` (the complete `Arguments`). A `response.failed` or
-`error` event carries `Message` and `Code`.
+`error` event carries `Message` and `Code`; a failed response carries its
+reason in `Response.Error`. The shared `Generate` and `Stream` return either
+as an `*ai.APIError`.
 
 ## Embeddings
 
@@ -195,6 +197,9 @@ resp, err := c.Embeddings(ctx, &openai.EmbeddingRequest{
 	Model: "text-embedding-3-small", Input: []string{"hello"}, Dimensions: 256,
 })
 ```
+
+`Embed` returns one vector per input, in the order of the inputs, and an
+error when the reply does not hold exactly that.
 
 ## Images
 
@@ -268,6 +273,9 @@ res.Categories     // map[string]bool
 res.CategoryScores // map[string]float64
 ```
 
+A reply without a result is `ErrNoModeration`: text that was not judged is
+not reported as clean.
+
 ## Models
 
 ```go
@@ -299,6 +307,8 @@ out, err := c.FileContent(ctx, b.OutputFileID)
 batches, err := c.ListBatches(ctx)
 b, err = c.CancelBatch(ctx, b.ID)
 ```
+
+`ListBatches` and `Files` walk every page of the list.
 
 ## Hosted web search
 

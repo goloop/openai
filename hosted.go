@@ -216,15 +216,11 @@ func assistantInput(parts []ai.Part) []any {
 				"text": v.Text,
 			})
 		case ai.ToolUse:
-			args := string(v.Input)
-			if args == "" {
-				args = "{}"
-			}
 			out = append(out, map[string]any{
 				"type":      "function_call",
 				"call_id":   v.ID,
 				"name":      v.Name,
-				"arguments": args,
+				"arguments": callArguments(v.Input),
 			})
 		}
 	}
@@ -287,7 +283,7 @@ func responsesToResponse(rr *ResponsesResponse) (*ai.Response, map[ai.HostedKind
 			resp.Parts = append(resp.Parts, ai.ToolUse{
 				ID:    o.CallID,
 				Name:  o.Name,
-				Input: json.RawMessage(o.Arguments),
+				Input: json.RawMessage(callArguments(json.RawMessage(o.Arguments))),
 			})
 		case "web_search_call":
 			// Not a tool call: the provider already ran it, and nobody is
@@ -410,6 +406,13 @@ func (c *Client) generateHosted(
 		return nil, err
 	}
 
+	// A response can fail after the request was accepted. It still arrives
+	// with status 200, and handing it back as a reply would be an empty
+	// answer nobody can tell from a real one.
+	if out.Status == "failed" {
+		return nil, out.failure(data)
+	}
+
 	resp, calls := responsesToResponse(&out)
 	resp.Raw = data
 	resp.Format = formatMode(req.Format)
@@ -528,9 +531,21 @@ func (c *Client) streamHosted(
 				}
 
 			case "response.failed", "error":
+				// An "error" event carries its code and message itself; a
+				// failed response carries them inside the response.
+				code, msg := ev.Code, ev.Message
+				if ev.Response != nil && ev.Response.Error != nil {
+					if code == "" {
+						code = ev.Response.Error.Code
+					}
+					if msg == "" {
+						msg = ev.Response.Error.Message
+					}
+				}
 				yield(ai.Chunk{}, &ai.APIError{
-					Type:    ev.Code,
-					Message: ev.Message,
+					Type:    code,
+					Code:    code,
+					Message: msg,
 				})
 				return
 			}

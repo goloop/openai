@@ -13,6 +13,10 @@ import (
 
 // ChatStreamChunk is one streamed chat completions event.
 type ChatStreamChunk struct {
+	// Error is set on an event that reports a failure in place of a chunk;
+	// the stream methods return it as an error.
+	Error json.RawMessage `json:"error,omitempty"`
+
 	ID      string `json:"id"`
 	Model   string `json:"model"`
 	Choices []struct {
@@ -84,6 +88,10 @@ func (c *Client) ChatCompletionStream(ctx context.Context, req *ChatRequest) ite
 				yield(ChatStreamChunk{}, e)
 				return
 			}
+			if err := chunk.failure(data); err != nil {
+				yield(ChatStreamChunk{}, err)
+				return
+			}
 			if !yield(chunk, nil) {
 				return
 			}
@@ -92,6 +100,15 @@ func (c *Client) ChatCompletionStream(ctx context.Context, req *ChatRequest) ite
 		// The stream ended without a [DONE] sentinel: it was truncated.
 		yield(ChatStreamChunk{}, io.ErrUnexpectedEOF)
 	}
+}
+
+// failure reports the error an event carries in place of a chunk. The HTTP
+// status is already 200 by then, so the error has none of its own.
+func (c *ChatStreamChunk) failure(data string) error {
+	if len(c.Error) == 0 || string(c.Error) == "null" {
+		return nil
+	}
+	return parseError(0, []byte(data))
 }
 
 type toolAcc struct {
@@ -124,12 +141,11 @@ func (c *Client) Stream(ctx context.Context, req *ai.Request) iter.Seq2[ai.Chunk
 		defer resp.Body.Close()
 
 		tools := map[int]*toolAcc{}
-		var order []int
+		var order []*toolAcc
 		var usage ai.Usage
 
 		flushTools := func() bool {
-			for _, idx := range order {
-				t := tools[idx]
+			for _, t := range order {
 				input := t.args
 				if len(input) == 0 {
 					input = []byte("{}")
@@ -169,6 +185,10 @@ func (c *Client) Stream(ctx context.Context, req *ai.Request) iter.Seq2[ai.Chunk
 				yield(ai.Chunk{}, e)
 				return
 			}
+			if err := chunk.failure(data); err != nil {
+				yield(ai.Chunk{}, err)
+				return
+			}
 			if chunk.Usage != nil {
 				usage = ai.Usage{
 					InputTokens:  chunk.Usage.PromptTokens,
@@ -187,10 +207,17 @@ func (c *Client) Stream(ctx context.Context, req *ai.Request) iter.Seq2[ai.Chunk
 				}
 				for _, tc := range choice.Delta.ToolCalls {
 					acc := tools[tc.Index]
+					// A compatible server may number every call 0 and tell
+					// them apart by id alone. A second id at an index starts
+					// a new call; joining its arguments to the first would
+					// spoil both.
+					if acc != nil && tc.ID != "" && acc.id != "" && tc.ID != acc.id {
+						acc = nil
+					}
 					if acc == nil {
 						acc = &toolAcc{}
 						tools[tc.Index] = acc
-						order = append(order, tc.Index)
+						order = append(order, acc)
 					}
 					if tc.ID != "" {
 						acc.id = tc.ID

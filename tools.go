@@ -8,6 +8,8 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 // maxJSONBytes caps how much of a JSON response body is read into memory, so a
@@ -184,4 +186,48 @@ func (c *Client) postMultipart(
 		return nil, parseError(resp.StatusCode, data)
 	}
 	return data, nil
+}
+
+// listAll fetches every page of a list endpoint and returns the items joined.
+// A page reports has_more and the id of its last item; the next one is asked
+// for with the after parameter, so a caller never sees only the first page.
+func listAll[T any](
+	ctx context.Context,
+	c *Client,
+	path string,
+	id func(T) string,
+) ([]T, error) {
+	var all []T
+	after := ""
+	seen := map[string]bool{}
+	for {
+		u := path
+		if after != "" {
+			sep := "?"
+			if strings.Contains(u, "?") {
+				sep = "&"
+			}
+			u += sep + "after=" + url.QueryEscape(after)
+		}
+		var page struct {
+			Data    []T    `json:"data"`
+			HasMore bool   `json:"has_more"`
+			LastID  string `json:"last_id"`
+		}
+		if err := c.getJSON(ctx, u, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Data...)
+		if !page.HasMore || len(page.Data) == 0 {
+			return all, nil
+		}
+		after = page.LastID
+		if after == "" {
+			after = id(page.Data[len(page.Data)-1])
+		}
+		if after == "" || seen[after] {
+			return nil, fmt.Errorf("openai: list of %s repeats its position", path)
+		}
+		seen[after] = true
+	}
 }

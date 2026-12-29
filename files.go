@@ -41,13 +41,8 @@ func (c *Client) UploadFile(
 
 // Files lists uploaded files.
 func (c *Client) Files(ctx context.Context) ([]File, error) {
-	var out struct {
-		Data []File `json:"data"`
-	}
-	if err := c.getJSON(ctx, "/files", &out); err != nil {
-		return nil, err
-	}
-	return out.Data, nil
+	return listAll(ctx, c, "/files",
+		func(f File) string { return f.ID })
 }
 
 // GetFile returns a single file's metadata.

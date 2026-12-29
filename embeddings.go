@@ -1,6 +1,11 @@
 package openai
 
-import "context"
+import (
+	"context"
+	"fmt"
+
+	"github.com/goloop/ai"
+)
 
 // EmbeddingRequest is an embeddings request.
 type EmbeddingRequest struct {
@@ -30,6 +35,9 @@ type Embedding struct {
 
 // Embeddings returns embedding vectors for the request's inputs.
 func (c *Client) Embeddings(ctx context.Context, req *EmbeddingRequest) (*EmbeddingResponse, error) {
+	if req == nil {
+		return nil, ai.ErrNoRequest
+	}
 	var out EmbeddingResponse
 	if err := c.postJSON(ctx, "/embeddings", req, &out); err != nil {
 		return nil, err
@@ -44,10 +52,20 @@ func (c *Client) Embed(ctx context.Context, model string, input ...string) ([][]
 	if err != nil {
 		return nil, err
 	}
-	out := make([][]float64, len(resp.Data))
+	// One vector per input, each in its place. A short or misnumbered reply
+	// would otherwise leave holes that look like vectors to the caller.
+	out := make([][]float64, len(input))
 	for _, e := range resp.Data {
-		if e.Index >= 0 && e.Index < len(out) {
-			out[e.Index] = e.Embedding
+		if e.Index < 0 || e.Index >= len(out) || out[e.Index] != nil {
+			return nil, fmt.Errorf(
+				"openai: embedding index %d does not match %d inputs",
+				e.Index, len(input))
+		}
+		out[e.Index] = e.Embedding
+	}
+	for i, v := range out {
+		if v == nil {
+			return nil, fmt.Errorf("openai: no embedding for input %d", i)
 		}
 	}
 	return out, nil

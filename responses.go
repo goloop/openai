@@ -83,6 +83,31 @@ type ResponsesResponse struct {
 
 	// IncompleteDetails says why a response stopped short, when it did.
 	IncompleteDetails *IncompleteDetails `json:"incomplete_details,omitempty"`
+
+	// Error says why the response failed, when Status is "failed".
+	Error *ResponseError `json:"error,omitempty"`
+}
+
+// ResponseError is the reason a response failed after it was accepted.
+type ResponseError struct {
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// failure turns a failed response into the error the shared interface
+// returns. The HTTP status was 200, so the error has none of its own.
+func (r *ResponsesResponse) failure(raw []byte) error {
+	e := &ai.APIError{
+		Message: "response failed",
+		Raw:     append(json.RawMessage(nil), raw...),
+	}
+	if r.Error != nil {
+		e.Type, e.Code = r.Error.Code, r.Error.Code
+		if r.Error.Message != "" {
+			e.Message = r.Error.Message
+		}
+	}
+	return e
 }
 
 // IncompleteDetails says why a response stopped before it was finished.

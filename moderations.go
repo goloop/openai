@@ -1,6 +1,13 @@
 package openai
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrNoModeration is returned by Moderate when the reply carries no result.
+// The text was not judged, which is not the same as judged clean.
+var ErrNoModeration = errors.New("openai: moderation returned no result")
 
 // DefaultModerationModel is used by Moderate when no model is given.
 const DefaultModerationModel = "omni-moderation-latest"
@@ -27,7 +34,7 @@ func (c *Client) Moderate(ctx context.Context, input string) (*ModerationResult,
 		return nil, err
 	}
 	if len(out.Results) == 0 {
-		return &ModerationResult{}, nil
+		return nil, ErrNoModeration
 	}
 	return &out.Results[0], nil
 }

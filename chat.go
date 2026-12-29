@@ -297,7 +297,7 @@ func chatMessages(req *ai.Request, system string) []ChatMessage {
 						Type: "function",
 						Function: ChatFunctionCall{
 							Name:      v.Name,
-							Arguments: string(v.Input),
+							Arguments: callArguments(v.Input),
 						},
 					})
 				}
@@ -376,6 +376,16 @@ func contentText(content any) string {
 	default:
 		return ""
 	}
+}
+
+// callArguments returns the arguments of a tool call as the JSON text the API
+// expects. A call without arguments is an empty object: the field is a JSON
+// document, and an empty string or null is not one a model can read back.
+func callArguments(input json.RawMessage) string {
+	if s := strings.TrimSpace(string(input)); s != "" && s != "null" {
+		return s
+	}
+	return "{}"
 }
 
 func chatToolChoice(tc ai.ToolChoice) any {
