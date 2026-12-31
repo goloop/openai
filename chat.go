@@ -331,7 +331,9 @@ func userContent(parts []ai.Part) any {
 	for _, p := range parts {
 		switch v := p.(type) {
 		case ai.Text:
-			cps = append(cps, contentPart{Type: "text", Text: v.Text})
+			if v.Text != "" { // an empty text part is refused
+				cps = append(cps, contentPart{Type: "text", Text: v.Text})
+			}
 		case ai.Image:
 			url := v.URL
 			if len(v.Data) > 0 {

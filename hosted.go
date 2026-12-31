@@ -436,7 +436,7 @@ func (c *Client) streamHosted(
 			return
 		}
 
-		var usage *ai.Usage
+		var usage ai.Usage
 		searches := 0
 		args := map[string]*responseCallAcc{}
 
@@ -519,7 +519,7 @@ func (c *Client) streamHosted(
 
 			case "response.completed", "response.incomplete":
 				if ev.Response != nil {
-					usage = &ai.Usage{
+					usage = ai.Usage{
 						InputTokens:  ev.Response.Usage.InputTokens,
 						OutputTokens: ev.Response.Usage.OutputTokens,
 					}
@@ -557,7 +557,8 @@ func (c *Client) streamHosted(
 			yield(ai.Chunk{}, err)
 			return
 		}
-		yield(ai.Chunk{Done: true, Usage: usage, Hosted: reports}, nil)
+		final := usage
+		yield(ai.Chunk{Done: true, Usage: &final, Hosted: reports}, nil)
 	}
 }
 

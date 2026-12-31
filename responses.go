@@ -262,7 +262,6 @@ func (c *Client) ResponsesStream(ctx context.Context, req *ResponsesRequest) ite
 		}
 		defer resp.Body.Close()
 
-		sawTerminal := false
 		for data, err := range ai.SSEEvents(resp.Body) {
 			if err != nil {
 				yield(ResponseStreamEvent{}, err)
@@ -271,7 +270,6 @@ func (c *Client) ResponsesStream(ctx context.Context, req *ResponsesRequest) ite
 			// The responses API has no [DONE] sentinel; some gateways still
 			// emit one, so tolerate it.
 			if data == "[DONE]" {
-				sawTerminal = true
 				return
 			}
 			var ev ResponseStreamEvent
@@ -279,19 +277,19 @@ func (c *Client) ResponsesStream(ctx context.Context, req *ResponsesRequest) ite
 				yield(ResponseStreamEvent{}, e)
 				return
 			}
-			if isTerminalResponseEvent(ev.Type) {
-				sawTerminal = true
-			}
 			if !yield(ev, nil) {
+				return
+			}
+			// Nothing follows a terminal event, so the stream does not wait
+			// for the server to close the connection.
+			if isTerminalResponseEvent(ev.Type) {
 				return
 			}
 		}
 
 		// A stream that ended without a terminal event (response.completed,
 		// response.incomplete, response.failed or error) was truncated.
-		if !sawTerminal {
-			yield(ResponseStreamEvent{}, io.ErrUnexpectedEOF)
-		}
+		yield(ResponseStreamEvent{}, io.ErrUnexpectedEOF)
 	}
 }
 

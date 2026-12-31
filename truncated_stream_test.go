@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/goloop/ai"
 )
@@ -120,5 +122,34 @@ func TestStreamInterleavedToolCalls(t *testing.T) {
 	if len(calls) != 2 || calls[0].ID != "a" || string(calls[0].Input) != `{"x":1}` ||
 		calls[1].ID != "b" || string(calls[1].Input) != `{}` {
 		t.Fatalf("calls = %+v", calls)
+	}
+}
+
+// The responses stream ends with its terminal event, not with the connection:
+// a server that keeps it open must not hold the caller.
+func TestResponsesStreamEndsAtTerminalEvent(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "data: {\"type\":\"response.completed\"}\n\n")
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var last ai.Chunk
+	for chunk, err := range New("k", WithBaseURL(srv.URL)).Stream(ctx, &ai.Request{
+		Model: "m", Messages: []ai.Message{ai.UserText("hi")},
+		Hosted: []ai.Hosted{{Kind: ai.HostedWebSearch}},
+	}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = chunk
+	}
+	if !last.Done || last.Usage == nil {
+		t.Errorf("last chunk = %+v, want Done with usage", last)
 	}
 }
